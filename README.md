@@ -16,6 +16,15 @@ The training code implements the manuscript method:
 - Global average pooling, dropout, final fully connected layer, and sigmoid probability.
 - Adam optimizer with learning rate `1e-4`, L2 weight penalty `1e-3`, 100 epochs, and best validation checkpoint saving.
 
+## Installation
+
+```bash
+cd /Users/cyli/Documents/project/IHCA_ECG
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+
 ## Data Format
 
 Prepare split CSV files under `data_config/`:
@@ -52,7 +61,6 @@ Each lead is normalized independently, then cropped or zero-padded to `--sig-len
 ## Train
 
 ```bash
-pip install -r requirements.txt
 python -m ihca_ecg.train \
   --data-config data_config \
   --output-dir runs/ecg_cnn \
@@ -67,10 +75,4 @@ You can also override the pickle folder from the command line:
 
 ```bash
 python -m ihca_ecg.train --data-config data_config --folder-path /path/to/pickle_ecg_folder
-```
-
-An `.npz` input is still supported for preloaded arrays:
-
-```bash
-python -m ihca_ecg.train --data /path/to/ecg_dataset.npz
 ```

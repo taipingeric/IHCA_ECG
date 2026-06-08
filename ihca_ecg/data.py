@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
 from pathlib import Path
 import os
 import pickle
@@ -8,43 +7,6 @@ import pickle
 import numpy as np
 import torch
 from torch.utils.data import Dataset
-
-
-@dataclass
-class ChannelStandardizer:
-    mean: np.ndarray
-    std: np.ndarray
-
-    @classmethod
-    def fit(cls, signals: np.ndarray) -> "ChannelStandardizer":
-        mean = signals.mean(axis=(0, 2), keepdims=True)
-        std = signals.std(axis=(0, 2), keepdims=True)
-        std = np.where(std < 1e-6, 1.0, std)
-        return cls(mean=mean.astype(np.float32), std=std.astype(np.float32))
-
-    def transform(self, signals: np.ndarray) -> np.ndarray:
-        return ((signals - self.mean) / self.std).astype(np.float32)
-
-
-class ECGArrayDataset(Dataset[tuple[torch.Tensor, torch.Tensor]]):
-    def __init__(
-        self,
-        signals: np.ndarray,
-        labels: np.ndarray,
-        standardizer: ChannelStandardizer | None = None,
-    ) -> None:
-        signals = ensure_channel_first(signals)
-        labels = labels.astype(np.float32)
-        if standardizer is not None:
-            signals = standardizer.transform(signals)
-        self.signals = torch.from_numpy(signals.astype(np.float32))
-        self.labels = torch.from_numpy(labels)
-
-    def __len__(self) -> int:
-        return int(self.labels.shape[0])
-
-    def __getitem__(self, index: int) -> tuple[torch.Tensor, torch.Tensor]:
-        return self.signals[index], self.labels[index]
 
 
 class IHCADataset(Dataset[tuple[torch.Tensor, torch.Tensor]]):
@@ -134,28 +96,3 @@ def random_aug_all(x: np.ndarray) -> np.ndarray:
     for i in range(x.shape[0]):
         x[i] = random_aug(x[i : i + 1])[0]
     return x
-
-
-def ensure_channel_first(signals: np.ndarray) -> np.ndarray:
-    if signals.ndim != 3:
-        raise ValueError(f"Expected ECG array with 3 dimensions, got shape {signals.shape}")
-    if signals.shape[1] == 12:
-        return signals.astype(np.float32)
-    if signals.shape[2] == 12:
-        return np.transpose(signals, (0, 2, 1)).astype(np.float32)
-    raise ValueError(
-        "Expected 12-lead ECG shape (n, 12, length) or (n, length, 12); "
-        f"got {signals.shape}"
-    )
-
-
-def load_npz_dataset(path: str | Path) -> tuple[np.ndarray, np.ndarray]:
-    data = np.load(Path(path))
-    if "signals" not in data or "labels" not in data:
-        keys = ", ".join(data.files)
-        raise KeyError(f"NPZ must contain 'signals' and 'labels'. Found: {keys}")
-    signals = ensure_channel_first(data["signals"])
-    labels = data["labels"].astype(np.float32).reshape(-1)
-    if signals.shape[0] != labels.shape[0]:
-        raise ValueError(f"signals and labels have different sample counts: {signals.shape[0]} vs {labels.shape[0]}")
-    return signals, labels

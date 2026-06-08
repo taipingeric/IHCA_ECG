@@ -15,10 +15,10 @@ from torch.utils.data import DataLoader
 from tqdm import tqdm
 
 try:
-    from .data import ChannelStandardizer, ECGArrayDataset, IHCADataset, load_npz_dataset
+    from .data import IHCADataset
     from .model import ECGResNetSENet, ECGResNetSENetConfig
 except ImportError:
-    from data import ChannelStandardizer, ECGArrayDataset, IHCADataset, load_npz_dataset
+    from data import IHCADataset
     from model import ECGResNetSENet, ECGResNetSENetConfig
 
 
@@ -31,7 +31,6 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--csv", type=Path, help="CSV with filename and class columns.")
     parser.add_argument("--folder-path", type=Path, help="Folder containing pickled 12-lead ECG files.")
-    parser.add_argument("--data", type=Path, help="Optional NPZ with signals and labels arrays.")
     parser.add_argument("--output-dir", default=Path("runs/ecg_cnn"), type=Path)
     parser.add_argument("--epochs", default=100, type=int)
     parser.add_argument("--batch-size", default=32, type=int)
@@ -48,7 +47,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--sig-len", default=1250, type=int)
     parser.add_argument("--aug", action="store_true", help="Apply random augmentation to the training split.")
     args = parser.parse_args()
-    if args.data_config is None and args.csv is None and args.data is None:
+    if args.data_config is None and args.csv is None:
         default_data_config = Path(__file__).resolve().parents[1] / "data_config"
         if default_data_config.exists():
             args.data_config = default_data_config
@@ -82,29 +81,6 @@ def make_splits(labels: np.ndarray, val_size: float, test_size: float, seed: int
         stratify=labels[train_indices],
     )
     return {"train": train_indices, "val": val_indices, "test": test_indices}
-
-
-def build_loaders(
-    signals: np.ndarray,
-    labels: np.ndarray,
-    splits: dict[str, np.ndarray],
-    batch_size: int,
-    num_workers: int,
-) -> tuple[dict[str, DataLoader], ChannelStandardizer]:
-    standardizer = ChannelStandardizer.fit(signals[splits["train"]])
-    loaders: dict[str, DataLoader] = {}
-    for split_name, indices in splits.items():
-        if indices.size == 0:
-            continue
-        dataset = ECGArrayDataset(signals[indices], labels[indices], standardizer=standardizer)
-        loaders[split_name] = DataLoader(
-            dataset,
-            batch_size=batch_size,
-            shuffle=split_name == "train",
-            num_workers=num_workers,
-            pin_memory=torch.cuda.is_available(),
-        )
-    return loaders, standardizer
 
 
 def load_csv_dataset(csv_path: Path) -> pd.DataFrame:
@@ -290,7 +266,6 @@ def main() -> None:
             batch_size=args.batch_size,
             num_workers=args.num_workers,
         )
-        standardizer = None
         in_channels = 12
     elif args.csv is not None:
         if args.folder_path is None:
@@ -307,15 +282,9 @@ def main() -> None:
             batch_size=args.batch_size,
             num_workers=args.num_workers,
         )
-        standardizer = None
         in_channels = 12
-    elif args.data is not None:
-        signals, labels = load_npz_dataset(args.data)
-        splits = make_splits(labels, args.val_size, args.test_size, args.seed)
-        loaders, standardizer = build_loaders(signals, labels, splits, args.batch_size, args.num_workers)
-        in_channels = signals.shape[1]
     else:
-        raise ValueError("Provide --data-config, --csv with --folder-path, or --data")
+        raise ValueError("Provide --data-config, or --csv with --folder-path")
 
     device = choose_device(args.device)
     config = ECGResNetSENetConfig(in_channels=in_channels, dropout=args.dropout)
@@ -361,9 +330,6 @@ def main() -> None:
                 "epoch": epoch,
                 "val_metrics": val_metrics,
             }
-            if standardizer is not None:
-                checkpoint["standardizer_mean"] = standardizer.mean
-                checkpoint["standardizer_std"] = standardizer.std
             torch.save(checkpoint, best_path)
 
     save_json(args.output_dir / "history.json", {"history": history})
