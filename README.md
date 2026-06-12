@@ -1,3 +1,5 @@
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.20666508.svg)](https://doi.org/10.5281/zenodo.20666508)
+
 # IHCA_ECG
 
 Code for in-hospital cardiac arrest prediction from 12-lead ECG waveforms.
